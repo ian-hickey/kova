@@ -210,8 +210,8 @@ func (c *ctx) display(p string) string {
 	if c.ProjectRelative && c.CWD != "" && strings.HasPrefix(p, c.CWD+string(filepath.Separator)) {
 		return "./" + filepath.ToSlash(strings.TrimPrefix(p, c.CWD+string(filepath.Separator)))
 	}
-	if strings.HasPrefix(p, c.Home+string(filepath.Separator)) {
-		return "~/" + filepath.ToSlash(strings.TrimPrefix(p, c.Home+string(filepath.Separator)))
+	if rel, ok := lockfile.HomeRel(p, c.Home); ok {
+		return "~/" + rel
 	}
 	return p
 }

@@ -108,7 +108,7 @@ var splitRe = regexp.MustCompile(`\s*(?:&&|\|\||;|\n)\s*`)
 func Classify(cmd string) []Match {
 	var out []Match
 	seen := map[string]bool{}
-	for _, seg := range splitRe.Split(cmd, -1) {
+	for _, seg := range splitRe.Split(StripHeredocs(cmd), -1) {
 		seg = strings.TrimSpace(seg)
 		if seg == "" {
 			continue

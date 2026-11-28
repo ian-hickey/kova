@@ -79,6 +79,9 @@ func RecordEvent(e EventRecord) error {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
+	if !firstToRecord(e) {
+		return nil
+	}
 	return store.AppendJSONL(store.EventsPath(), e)
 }
 

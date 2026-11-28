@@ -79,7 +79,7 @@ func Diff(pinned, live map[string]*Entry, activeProjects map[string]bool) []Chan
 		l, ok := live[key]
 		// Project-relative entries (project, ancestor, descendant, auto-memory) are only
 		// observable from their project; if we can see the file anyway, compare it.
-		if p.Scope != "user" && p.Scope != "system" && p.Scope != "account" && !activeProjects[p.Project] && !ok {
+		if p.Scope != "user" && p.Scope != "system" && p.Scope != "account" && p.Scope != ScopeCatalog && !activeProjects[p.Project] && !ok {
 			continue
 		}
 		if !ok {
@@ -228,6 +228,13 @@ func addedChange(key string, l *Entry) Change {
 	default:
 		c.Kind, c.Severity = ChangeAdded, SevMedium
 		c.Message = "new " + string(l.Type) + " installed (not in lockfile)"
+		if l.Scope == ScopeCatalog {
+			c.Severity = SevInfo
+			c.Message = "new marketplace catalog (a listing; nothing in it is loaded until a plugin is installed)"
+		}
+	}
+	if l.Scope == ScopeCatalog && !hasFlag(l, "unicode_tags") {
+		return c // keyword matches in a catalog nobody loads are not findings
 	}
 	if hasFlag(l, "unicode_tags") {
 		c.Kind, c.Severity = ChangeUnicodeTags, SevCritical
@@ -309,6 +316,13 @@ func compareEntry(key string, p, l *Entry) (Change, bool) {
 	default:
 		c.Kind, c.Severity = ChangeModified, SevMedium
 		c.Message = string(p.Type) + " contents changed since pinned"
+		if l.Scope == ScopeCatalog {
+			// The marketplace listing refreshes itself every day or two. Installed plugins are
+			// separate pins and still report at medium when their own contents change.
+			c.Severity = SevInfo
+			c.Message = "marketplace catalog updated (a listing; installed plugins are pinned separately)"
+			return c, true
+		}
 		// Only NEW suspicious findings escalate; a plugin that was already flagged when pinned (and
 		// reviewed then) does not become an incident because a lock file inside it changed.
 		if hasFlag(l, "suspicious_content") && !hasFlag(p, "suspicious_content") {

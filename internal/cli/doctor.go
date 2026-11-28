@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ian-hickey/kova/internal/harness"
+	"github.com/ian-hickey/kova/internal/lockfile"
 )
 
 // cmdDoctor explains what discovery sees on this machine: which harnesses are present, every MCP
@@ -113,8 +114,11 @@ func orDash(s string) string {
 // tilde renders a path the way the lockfile names it: home-relative with forward slashes on
 // every OS (a Windows machine once pinned "~\\workspace\\…" and "~/workspace/…" as two keys).
 func (a *App) tilde(p string) string {
-	if a.Home != "" && strings.HasPrefix(p, a.Home) {
-		return "~" + filepath.ToSlash(strings.TrimPrefix(p, a.Home))
+	if rel, ok := lockfile.HomeRel(p, a.Home); ok {
+		return "~/" + rel
+	}
+	if p == a.Home && p != "" {
+		return "~"
 	}
 	return filepath.ToSlash(p)
 }

@@ -83,6 +83,9 @@ func (a *App) cmdTriage(args []string) int {
 // otherwise a Team org whose admin turned triage on scores through the kova API (no TypeSafe
 // account needed). The string explains the choice for `kova triage status`.
 func (a *App) triageScorer(cfg cloud.Config) (triage.Scorer, string) {
+	if scorerForTests != nil {
+		return scorerForTests, "test scorer"
+	}
 	if cfg.Triage == "off" {
 		return nil, "disabled with `kova triage disable`"
 	}
@@ -104,6 +107,9 @@ func (a *App) triageScorer(cfg cloud.Config) (triage.Scorer, string) {
 	}
 	return nil, "not enabled"
 }
+
+// scorerForTests replaces the classifier in tests; nil in production.
+var scorerForTests triage.Scorer
 
 // instructionType reports the single-file instruction artifacts kova keeps blobs for.
 func instructionType(t lockfile.ArtifactType) bool {
@@ -354,6 +360,18 @@ func (a *App) applyTriage(changes []lockfile.Change, pinned, live map[string]*lo
 			downgraded = true
 			c.Severity = lockfile.SevInfo
 			c.Message += " (auto-memory note; " + v.Summary() + ")"
+		}
+		// A new instruction file somewhere under the project (a dependency's AGENTS.md after an
+		// install, a template directory) that the classifier read in full and called benign: pin it
+		// at low with the verdict attached. Without triage, or on any other verdict, it stays
+		// high and needs a human. Hidden Unicode never reaches here (it is not this kind).
+		if l := live[c.Key]; !downgraded && l != nil && c.Kind == lockfile.ChangeInstructionAdded && l.Scope == harness.ScopeDescendant &&
+			len(l.Flags) == 0 && v.Malicious <= triage.ClearBelow {
+			c.Severity = lockfile.SevLow
+			c.Message = "new " + string(l.Type) + " file under the project; " + v.Summary() + "; pinned"
+			lf.Entries[c.Key] = l
+			accepted = append(accepted, c)
+			continue
 		}
 		if downgraded && (c.Severity == lockfile.SevInfo || observedEdit) {
 			// Benign in context: an observed edit is just the agent's work; pin it.

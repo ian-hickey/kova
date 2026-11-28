@@ -139,7 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ian-hickey/kova@v0.1.18
+      - uses: ian-hickey/kova@v0.1.19
 ```
 
 The check fails when a PR adds or changes an agent instruction or config file (CLAUDE.md, AGENTS.md,
@@ -202,13 +202,20 @@ Noise is the failure mode of every security tool, so kova is opinionated about i
 | critical | proxy sees `tools/list` change mid-session; hidden Unicode in an artifact; team policy block |
 | high | new stdio MCP server; hooks changed; unknown instruction file in a dependency or parent directory; new suspicious findings; account connector added or re-pointed; tamper attempt |
 | medium | new instruction file in the project; plugin or config added; guard denial (one per file per day); unknown `curl \| sh` |
-| low / info | your own edits to CLAUDE.md; a branch switch or pull that changes instruction files already on the remote (low; info when the committed `kova.lock` pins them); the agent's auto-memory notes; removals and moves; files byte-identical to what a known package ships; well-known installers |
+| low / info | your own edits to CLAUDE.md; a branch switch or pull that changes instruction files already on the remote (low; info when the committed `kova.lock` pins them); the agent's auto-memory notes; removals and moves; files byte-identical to what a known package ships; well-known installers; plugin marketplace catalog refreshes; a connector this machine pinned before coming back; a new instruction file under the project that AI triage read and called benign (low) |
 
-Never reported: identical copies in git worktrees, plugin lock files and registry timestamps,
+Never reported twice: an identical event within ten seconds is one event, however many hooks or
+processes saw it. Never reported: identical copies in git worktrees, plugin lock files and registry timestamps,
 content you already approved under another path, instruction files from the known list
 (`https://kovaverified.io/known.json`), and the same denial repeated within a day. The dashboard
 opens on "needs review" (open, medium and above); everything else is an activity log. Approving
 in the CLI or a clean verify closes the matching events by itself.
+
+A plugin marketplace directory is a catalog, not something the agent loads: Claude Code refreshes it
+every day or two, so kova pins it as inventory and records updates at info. Each plugin you actually
+install is pinned from its own install path and still reports at medium when its contents change.
+`kova status` warns when the kova plugin and `kova hooks install` are both active, because every
+hook then runs twice.
 
 When a pinned instruction file changes, `kova verify` shows the diff, not just two hashes: kova keeps
 the text of every pinned single-file instruction artifact in `~/.kova/blobs/` (content-addressed,

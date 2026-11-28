@@ -45,11 +45,14 @@ func claudeDiscover(c *ctx) {
 			}
 		}
 	}
-	// Plugins installed from local marketplaces (repos/) that aren't in the cache.
+	// Marketplace catalogs: the listings Claude Code downloads and refreshes on its own. Pinned as
+	// inventory (scope catalog, info on change): the agent loads nothing from a catalog, and every
+	// installed plugin is pinned above from its install path. A "<name>.staging" directory is a
+	// download in progress, gone by the time anyone looks.
 	if matches, _ := filepath.Glob(filepath.Join(plugDir, "marketplaces", "*")); len(matches) > 0 {
 		for _, m := range matches {
-			if isDir(m) {
-				c.addTree(h, lockfile.TypePlugin, "marketplace:"+filepath.Base(m), m, "user")
+			if isDir(m) && !strings.HasSuffix(m, ".staging") {
+				c.addTree(h, lockfile.TypePlugin, "marketplace:"+filepath.Base(m), m, lockfile.ScopeCatalog)
 			}
 		}
 	}

@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ian-hickey/kova/internal/cloud"
@@ -97,6 +101,13 @@ func (a *App) cmdStatus(args []string) int {
 			a.printf("  ✗ %-15s not installed — `kova hooks install --harness %s`\n", h.Harness, h.Harness)
 		}
 	}
+	if kovaPluginInstalled(a.Home) {
+		for _, h := range hk {
+			if h.Harness == lockfile.HarnessClaudeCode && h.Installed {
+				a.printf("  ! claude-code: the kova plugin and `kova hooks install` are both active, so every hook runs twice.\n    Keep one: `claude plugin uninstall kova@kovaverified`, or `kova hooks uninstall --harness claude-code`.\n")
+			}
+		}
+	}
 
 	a.printf("\nLast verify  ")
 	if st.LastVerifyAt.IsZero() {
@@ -129,4 +140,25 @@ func ago(t time.Time) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	}
+}
+
+// kovaPluginInstalled reports whether the Claude Code kova plugin (which ships its own hooks.json)
+// is installed for this user.
+func kovaPluginInstalled(home string) bool {
+	data, err := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	if err != nil {
+		return false
+	}
+	var m struct {
+		Plugins map[string]json.RawMessage `json:"plugins"`
+	}
+	if json.Unmarshal(data, &m) != nil {
+		return false
+	}
+	for id := range m.Plugins {
+		if id == "kova" || strings.HasPrefix(id, "kova@") {
+			return true
+		}
+	}
+	return false
 }

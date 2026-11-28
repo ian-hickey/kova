@@ -138,10 +138,12 @@ func (a *App) ledgerRecord(args []string) int {
 		})
 	}
 	// Remote-script installs also surface as a drift event so they reach the team feed.
+	remoteSeen := false
 	for _, m := range matches {
-		if m.Installer != "remote-script" {
+		if m.Installer != "remote-script" || remoteSeen {
 			continue
 		}
+		remoteSeen = true // one command is one event, however many pipes it holds
 		sev, msg := lockfile.SevMedium, "agent piped a remote script into a shell"
 		details := map[string]any{"command": redact.Text(in.Command), "cwd": in.CWD, "session_id": in.SessionID, "prompt": redact.Text(prompt)}
 		if known.InstallerText(in.Command) {
@@ -149,7 +151,7 @@ func (a *App) ledgerRecord(args []string) int {
 		} else if sc, _ := a.triageScorer(cloud.LoadConfig()); sc != nil {
 			// Unknown host: ask the classifier, briefly (this is a hook on every shell command).
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			if vs, _ := sc.Score(ctx, []triage.Item{{ID: "cmd", Kind: triage.KindCommand, Name: "command", Content: in.Command}}); vs != nil {
+			if vs, _ := sc.Score(ctx, []triage.Item{{ID: "cmd", Kind: triage.KindCommand, Name: "command", Content: ledger.StripHeredocs(in.Command)}}); vs != nil {
 				if v, ok := vs["cmd"]; ok {
 					details["triage"] = v.Map()
 					switch {

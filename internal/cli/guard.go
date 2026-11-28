@@ -120,9 +120,12 @@ func (a *App) cmdGuard(args []string) int {
 		file := firstOr(dec.Unknown, dec.Changed)
 		key := harness.InstructionKey(file, a.Home)
 		if !recentlyRecorded(key, lockfile.ChangeInstructionBlocked, 24*time.Hour) {
+			// The hash of what was denied: once the lockfile pins exactly this content (approve,
+			// an observed edit, a git update) the server closes the event by itself.
+			denied, _, _ := lockfile.HashFile(file)
 			_ = cloud.RecordEvent(cloud.EventRecord{
 				Source: "guard", Kind: lockfile.ChangeInstructionBlocked, Severity: lockfile.SevMedium, Harness: *harnessName,
-				Key: key, Name: file, Path: file, Message: "guard denied a tool call that would load this unreviewed instruction file",
+				Key: key, Name: file, Path: file, ActualHash: denied, Message: "guard denied a tool call that would load this unreviewed instruction file",
 				Details: map[string]any{"tool": req.Tool, "paths": req.Paths, "command": ledgerExcerpt(req.Command), "unknown_files": dec.Unknown, "changed_files": dec.Changed, "cwd": cwd},
 			})
 			go a.bestEffortSync(lf, nil, "drift", false, 2*time.Second)

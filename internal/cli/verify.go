@@ -132,6 +132,14 @@ func (a *App) runVerify(withMCP, strict bool, mcpTimeout time.Duration, opts ...
 		disc.Warnings = append(disc.Warnings, warn)
 	}
 	migrated := a.migrateProjectKeys(lf)
+	// A connector that drops off the account list and comes back (expired sign-in, a flaky
+	// `claude mcp list`) is the connector this machine already pinned, not a new attachment.
+	for k, e := range lf.Entries {
+		if e.Type == lockfile.TypeConnector && e.Hash != "" && lf.SeenHashes[e.Hash] != k {
+			lf.MarkSeen(e.Hash, k)
+			migrated = true
+		}
+	}
 	out := &verifyResult{Harnesses: disc.Harnesses, Warnings: disc.Warnings, LockfilePath: store.LockfilePath(), Entries: len(lf.Entries)}
 
 	// Carry pinned tool hashes into live MCP entries (config unchanged) so the diff can compare them,
@@ -217,6 +225,15 @@ func (a *App) runVerify(withMCP, strict bool, mcpTimeout time.Duration, opts ...
 				lf.Entries[c.Key].Approved = true
 				continue
 			}
+		}
+		if !strict && live != nil && c.Kind == lockfile.ChangeConnectorAdded && live.Hash != "" &&
+			(lf.SeenHashes[live.Hash] == c.Key || lf.ApprovedHashes[live.Hash] != "") {
+			c.Severity = lockfile.SevInfo
+			c.Message = "connector re-attached to the claude.ai account (same name and URL this machine pinned before)"
+			out.AutoAccepted = append(out.AutoAccepted, c)
+			live.Approved = true
+			lf.Entries[c.Key] = live
+			continue
 		}
 		// Ignore-list migration: a tree whose only difference is files kova no longer hashes
 		// (.in_use/, .DS_Store, …) is unchanged as far as the agent is concerned.
@@ -451,7 +468,7 @@ func (a *App) runVerify(withMCP, strict bool, mcpTimeout time.Duration, opts ...
 	// Record events (deduplicated against the last recorded state of each key).
 	a.recordChanges(kept, "verify")
 	for _, c := range out.AutoAccepted {
-		if c.Kind != lockfile.ChangeGitUpdate { // git updates keep the low/info the accept path chose
+		if c.Kind != lockfile.ChangeGitUpdate && !(c.Kind == lockfile.ChangeInstructionAdded && c.Severity == lockfile.SevLow) { // these keep the severity the accept path chose
 			c.Severity = lockfile.SevInfo
 		}
 		a.recordChanges([]lockfile.Change{c}, "verify")

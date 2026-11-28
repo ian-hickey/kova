@@ -320,8 +320,8 @@ func InstructionKey(path, home string) string {
 		t = lockfile.TypeRules
 	}
 	name := filepath.ToSlash(path)
-	if home != "" && strings.HasPrefix(path, home+string(filepath.Separator)) {
-		name = "~/" + filepath.ToSlash(strings.TrimPrefix(path, home+string(filepath.Separator)))
+	if rel, ok := lockfile.HomeRel(path, home); ok {
+		name = "~/" + rel
 	}
 	return lockfile.Key(h, t, name)
 }
